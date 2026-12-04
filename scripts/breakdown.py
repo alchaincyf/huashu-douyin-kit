@@ -41,7 +41,13 @@ def main():
     if not info:
         raise SystemExit(f"作品不存在或不可访问：{vid} {g.get('NotExistVideos')}")
     b, st = info.get("BaseInfo", {}), info.get("StatisticsInfo", {})
-    text = call("video", "text", "--video-id", vid).get("high_quality_text", "")
+    try:
+        text = call("video", "text", "--video-id", vid).get("high_quality_text", "") or ""
+    except RuntimeError as e:  # 没生成文稿的视频，CLI 直接报 item_id not available
+        text = ""
+        print(f"[文稿] {e}", file=sys.stderr)
+    if not text.strip():
+        print(f"[注意] {vid} 没有文稿：抖音只给部分视频生成文稿，CLI 也不提供下载视频，拆解只能靠标题、简介和评论", file=sys.stderr)
     comments, token = [], "0"
     while len(comments) < n:
         r = subprocess.run(["douyin-open-cli", "comment", "list", "--video-id", vid, "--page-size", "50",
@@ -67,7 +73,9 @@ def main():
         "stats": {"digg": st.get("DiggCountI64"), "comment": st.get("CommentCountI64"),
                   "share": st.get("ShareCountI64"), "collect": st.get("CollectCount")},
         "url": (info.get("ShareInfo") or {}).get("Url"),
-        "transcript": text, "comments_sampled": len(comments), "top_comments": comments[:30],
+        "transcript": text,
+        "transcript_status": "ok" if text.strip() else "missing: 抖音没给这条生成文稿（约两成视频没有），只能按标题、简介和评论拆，要告诉用户",
+        "comments_sampled": len(comments), "top_comments": comments[:30],
     }, ensure_ascii=False, indent=1))
 
 

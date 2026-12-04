@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""今日抖音：按你的兴趣搜最近一天的高赞视频，拿全文稿，给 agent 写成3分钟速览。
+"""今日抖音：按你的兴趣搜最近一天的高赞视频，拿文稿（有的话），给 agent 写成3分钟速览。
 
     python3 digest.py [STATS.json] [--kw 词1 词2 ...] [--per 4] [--days 1]
 

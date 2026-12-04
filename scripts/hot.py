@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""按关键词拉近期高赞视频（带全文稿），给 agent 总结热点用。只读。
+"""按关键词拉近期高赞视频（大部分带全文稿，约八成），给 agent 总结热点用。只读。
 
     python3 hot.py 关键词1 关键词2 ... [--days 7] [--pages 2]
 days 只能是 1/7/180（服务端窗口）。输出 JSON 到 stdout。
@@ -37,11 +37,14 @@ def main():
                 out.append({"kw": kw, "id": v["item_id"], "title": v.get("title"), "author": v.get("nickname"),
                             "digg": (v.get("statistics") or {}).get("digg_count"),
                             "duration_s": round((v.get("duration") or 0) / 1000), "create_time": v.get("create_time"),
-                            "link": v.get("link"), "transcript": (v.get("high_quality_text") or "")[:1500]})
+                            "link": v.get("link"), "has_transcript": bool((v.get("high_quality_text") or "").strip()),
+                            "transcript": (v.get("high_quality_text") or "")[:1500]})
             cursor, sid = d.get("cursor"), d.get("search_id") or sid
             if not d.get("has_more"):
                 break
     out.sort(key=lambda x: -(x["digg"] or 0))
+    if out:
+        print(f"[文稿] {sum(x['has_transcript'] for x in out)}/{len(out)} 条有文稿，其余只有标题", file=sys.stderr)
     print(json.dumps(out, ensure_ascii=False, indent=1))
 
 
