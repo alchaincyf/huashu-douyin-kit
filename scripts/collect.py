@@ -62,6 +62,29 @@ def timeline(cmd, list_key, time_key, unit, max_pages=40):
     return out
 
 
+def my_works(max_pages=60):
+    """当前账号全部可见作品。CLI 1.0.x 起 `video list` 只回 ItemIds，细节要逐条 `video get`。"""
+    out, seen, cur = [], set(), None
+    for _ in range(max_pages):
+        args = ["video", "list", "--count", "30"] + (["--max-time", str(cur)] if cur else [])
+        d = call(*args)
+        for it in d.get("AwemeList") or []:
+            w = item(it)
+            if w["id"] not in seen:
+                seen.add(w["id"]); out.append(w)
+        for iid in d.get("ItemIds") or []:
+            if str(iid) in seen:
+                continue
+            seen.add(str(iid))
+            vi = call("video", "get", "--video-id", str(iid)).get("VideoInfo") or {}
+            if vi:
+                out.append(item(vi[next(iter(vi))]))
+        cur = d.get("Cursor")
+        if not d.get("HasMore") or not cur:
+            break
+    return out
+
+
 def main():
     out_path = sys.argv[1]
     days = int(sys.argv[sys.argv.index("--days") + 1]) if "--days" in sys.argv else 30

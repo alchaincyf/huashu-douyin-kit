@@ -11,7 +11,7 @@
 注意：接口只给点赞/评论/分享/收藏，没有播放、完播、涨粉；作品数可能少于主页显示。
 """
 import csv, json, os, re, sys, statistics as st, datetime as dt
-from collect import timeline, call
+from collect import my_works, call
 
 TAG = re.compile(r"#([^\s#@]{1,20})")
 
@@ -38,8 +38,12 @@ def main():
     out = sys.argv[1]
     os.makedirs(os.path.join(out, "snapshots"), exist_ok=True)
     today = dt.date.today().strftime("%Y%m%d")
-    works = timeline(["video", "list"], "AwemeList", "__none__", 1, max_pages=60)
+    works = my_works()
     profile = call("user", "profile").get("UserInfo", {})
+    if not works:
+        print(json.dumps({"作品数_接口": 0, "作品数_主页": profile.get("AwemeCount"),
+                          "说明": "接口没有返回任何可见作品"}, ensure_ascii=False, indent=1))
+        return
     rows = []
     for w in works:
         t = dt.datetime.fromtimestamp(w["create_time"]) if w.get("create_time") else None
