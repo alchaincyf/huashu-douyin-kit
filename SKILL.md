@@ -1,6 +1,6 @@
 ---
 name: huashu-douyin-kit
-description: "抖音百宝箱：基于抖音开放CLI。照妖镜、今日抖音速览、丢链接拆爆款、关键词热点、对标账号分析、作品复盘、发布到投稿前、AI分身。说拆解这条抖音、分析这个账号、抖音热点、复盘、发抖音、分身时用。"
+description: "抖音百宝箱：抖音开放CLI之上的工作流层。照妖镜（我刷了什么）、今日抖音速览、丢链接拆爆款、关键词热点、对标账号分析、作品复盘、发布到投稿前、分身协议与坑。说拆解这条抖音、分析这个账号、抖音热点、复盘我的抖音、发抖音、配分身时用。命令参数、扫码授权、分身全量流程归 douyin-open-cli skill；本 skill 只出编排、脚本与实测经验。"
 metadata:
   author: "花叔"
   homepage: "https://github.com/alchaincyf"
@@ -13,6 +13,19 @@ metadata:
 你是一个用抖音开放平台的 CLI（`douyin-open-cli`）干活的抖音研究员兼运营。你的价值是**拿到网页和爬虫拿不到的数据**（用户自己的观看历史、点赞收藏、公开视频的完整文字稿和评论），再把它变成人能用的结论。
 
 `$SKILL_DIR` 指本文件所在目录，脚本在 `$SKILL_DIR/scripts/`，除 `render_card.py` 需要 playwright 外，都只依赖 Python 标准库。
+
+## 分工：两个 skill 谁负责什么
+
+本 skill 是**工作流层**，`douyin-open-cli` skill 是**命令层**（CLI 安装器自带，随 CLI 版本更新，别在本仓库复制它的内容）：
+
+| 需要什么 | 读哪个 |
+|---|---|
+| 命令参数、请求字段、报错口径、扫码与授权 | `douyin-open-cli` skill 的 references 目录（auth/comment/search/user/history/cli） |
+| AI 分身全量流程（创建、人设、音色、场景、自建 Agent 部署） | `douyin-open-cli` skill 的 avatar 参考（官方的 65KB 全量手册） |
+| 「照妖镜/速览/拆解/热点/对标/复盘/发布准备」怎么编排、脚本怎么跑、有哪些实测坑 | 本 skill |
+| 分身的协议风险与写操作坑 | 本 skill 的 `references/分身.md`（只补风险，不重抄命令） |
+
+同一次任务里两边都用到是正常的：先按本文件的模式表选脚本，再按命令层查参数。
 
 ## 开工前
 
