@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""丢一个抖音链接/分享口令/作品ID，拉齐拆解原料：元数据+互动+全文稿+高赞评论。
+"""丢一个抖音链接/分享口令/作品ID，拉齐拆解原料：元数据+互动+口播稿+画面分析+高赞评论。
 
-    python3 breakdown.py '<链接或分享文案或ID>' [--comments 60]
-输出 JSON 到 stdout，给 agent 写拆解用。只读。
+    python3 breakdown.py '<链接或分享文案或ID>' [--web WEB.json] [--transcript T.json] [--analysis A.json]
+输出 JSON 到 stdout，给 agent 写拆解用。只读。各路原料怎么拿见 references/拆解.md。
 """
-import json, re, sys, subprocess, urllib.request
+import json, re, sys, urllib.request
 from collect import call
 
 
@@ -33,49 +33,47 @@ def resolve(s):
     raise SystemExit(f"认不出作品ID：{s[:80]}")
 
 
+def load(path):
+    if not path:
+        return None
+    return json.load(open(path, encoding="utf-8"))
+
+
 def main():
+    """把三路原料合成一份：
+    - CLI：只能取自己作品的文稿（2026-12-05 起 video text 对别人作品报「只能查自己的视频」）
+    - 网页补位 --web：{"detail": __dyk.detail(ID), "comments": __dyk.comments(ID, 60)}，见 references/网页补位.md
+    - 视频理解 --transcript / --analysis：understand.py 的输出 JSON，见 references/视频理解.md
+    """
     vid = resolve(sys.argv[1])
-    n = int(sys.argv[sys.argv.index("--comments") + 1]) if "--comments" in sys.argv else 60
-    g = call("video", "get", "--video-id", vid)
-    info = (g.get("VideoInfo") or {}).get(vid, {}).get("ItemInfo", {})
-    if not info:
-        raise SystemExit(f"作品不存在或不可访问：{vid} {g.get('NotExistVideos')}")
-    b, st = info.get("BaseInfo", {}), info.get("StatisticsInfo", {})
+    opt = lambda k: sys.argv[sys.argv.index(k) + 1] if k in sys.argv else None
+    web, tr, an = load(opt("--web")) or {}, load(opt("--transcript")), load(opt("--analysis"))
+    det, com = web.get("detail") or {}, web.get("comments") or {}
+    notes = []
+
+    text, source = "", ""
     try:
         text = call("video", "text", "--video-id", vid).get("high_quality_text", "") or ""
-    except RuntimeError as e:  # 没生成文稿的视频，CLI 直接报 item_id not available
-        text = ""
-        print(f"[文稿] {e}", file=sys.stderr)
+        source = "cli"
+    except RuntimeError as e:
+        msg = str(e)
+        notes.append("CLI 文稿：" + ("只能查自己的视频（2026-12-05 起）" if "只能查自己" in msg else msg[:120]))
+    if not text.strip() and tr:
+        text, source = tr.get("text", ""), "seed:" + (tr.get("meta") or {}).get("model", "")
     if not text.strip():
-        print(f"[注意] {vid} 没有文稿：抖音只给部分视频生成文稿，CLI 也不提供下载视频，拆解只能靠标题、简介和评论", file=sys.stderr)
-    comments, token = [], "0"
-    while len(comments) < n:
-        r = subprocess.run(["douyin-open-cli", "comment", "list", "--video-id", vid, "--page-size", "50",
-                            "--page-token", token], capture_output=True, text=True, timeout=120)
-        d = json.loads(r.stdout).get("data", {})
-        body = (d.get("result") or {})
-        body = body.get("data", body) if isinstance(body, dict) else {}
-        if not body.get("comments"):
-            # 有的版本业务体在 http_responses 里
-            for h in d.get("http_responses") or []:
-                bb = h.get("body") or {}
-                if isinstance(bb, dict) and bb.get("data", {}).get("comments"):
-                    body = bb["data"]
-        cs = body.get("comments") or []
-        comments += [{"text": c.get("text"), "digg": c.get("digg_count"), "replies": c.get("reply_comment_total"),
-                      "time": c.get("create_time")} for c in cs]
-        if not body.get("has_more") or not cs:
-            break
-        token = str(body.get("cursor"))
-    comments.sort(key=lambda c: -(c["digg"] or 0))
+        notes.append("没有口播稿：别人的作品要先下载（download.py）再用 understand.py --mode transcript 转写")
+    if not det:
+        notes.append("没有网页详情：点赞/评论/收藏/分享和高赞评论都要靠网页补位（__dyk.detail / __dyk.comments）")
+    if det.get("blocked") or com.get("blocked"):
+        notes.append("网页补位遇到验证码，数据不全；让用户在浏览器里手动过一次验证再取")
+
     print(json.dumps({
-        "id": vid, "title": b.get("ItemTitle"), "desc": b.get("Desc"), "create_time": b.get("CreateTime"),
-        "stats": {"digg": st.get("DiggCountI64"), "comment": st.get("CommentCountI64"),
-                  "share": st.get("ShareCountI64"), "collect": st.get("CollectCount")},
-        "url": (info.get("ShareInfo") or {}).get("Url"),
-        "transcript": text,
-        "transcript_status": "ok" if text.strip() else "missing: 抖音没给这条生成文稿（约两成视频没有），只能按标题、简介和评论拆，要告诉用户",
-        "comments_sampled": len(comments), "top_comments": comments[:30],
+        "id": vid, "desc": det.get("desc"), "create_time": det.get("create_time"), "duration_s": det.get("duration_s"),
+        "author": det.get("author"), "stats": det.get("stats"),
+        "transcript": text, "transcript_source": source or "missing",
+        "analysis": (an or {}).get("text"),
+        "comments_sampled": com.get("sampled", 0), "top_comments": (com.get("comments") or [])[:30],
+        "notes": notes,
     }, ensure_ascii=False, indent=1))
 
 

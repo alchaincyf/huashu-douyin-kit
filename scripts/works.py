@@ -9,6 +9,7 @@
   OUT_DIR/snapshots/YYYYMMDD.json 原始计数快照；跑多天后可算增长（diff_snapshots）
 
 注意：接口只给点赞/评论/分享/收藏，没有播放、完播、涨粉；作品数可能少于主页显示。
+播放量：创作者中心网页的作品列表有真实播放量（见 references/网页补位.md），CLI 没有。
 """
 import csv, json, os, re, sys, statistics as st, datetime as dt
 from collect import timeline, call
@@ -39,7 +40,12 @@ def main():
     os.makedirs(os.path.join(out, "snapshots"), exist_ok=True)
     today = dt.date.today().strftime("%Y%m%d")
     works = timeline(["video", "list"], "AwemeList", "__none__", 1, max_pages=60)
-    profile = call("user", "profile").get("UserInfo", {})
+    try:  # 2026-12-05 起 CLI 删了 user profile，粉丝/获赞拿不到就留空
+        profile = call("user", "profile").get("UserInfo", {})
+    except RuntimeError:
+        profile = {}
+    if not works:
+        raise SystemExit("video list 没返回作品：账号没有公开作品，或接口变了（先看 experience/经验.md）")
     rows = []
     for w in works:
         t = dt.datetime.fromtimestamp(w["create_time"]) if w.get("create_time") else None

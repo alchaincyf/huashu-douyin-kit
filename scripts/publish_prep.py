@@ -37,6 +37,9 @@ def probe_uplink():
 
 
 def main():
+    probe = subprocess.run([BIN, "video", "--help"], capture_output=True, text=True).stdout
+    if "upload" not in probe:
+        raise SystemExit("当前 douyin-open-cli 没有 video upload/publish（1.0.10 起删除）。发视频改走创作者中心网页，见 references/发布.md")
     ap = argparse.ArgumentParser()
     ap.add_argument("video"); ap.add_argument("out")
     ap.add_argument("--title", required=True)

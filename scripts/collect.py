@@ -68,40 +68,57 @@ def main():
     now = int(time.time())
     data = {"collected_at": now, "days": days, "notes": []}
 
-    p = call("user", "profile").get("UserInfo", {})
+    # 2026-12-05 起 CLI 1.0.11 删了 user profile / history / likes / following，只剩 favorites。
+    # 每一路单独 try：删掉的接口记进 unavailable，不让整个照妖镜崩掉。
+    data["unavailable"] = []
+
+    def section(name, fn, default):
+        try:
+            return fn()
+        except RuntimeError as e:
+            data["unavailable"].append(f"{name}：{str(e)[:120]}")
+            return default
+
+    p = section("资料 user profile", lambda: call("user", "profile").get("UserInfo", {}), {})
     data["me"] = {k: p.get(k) for k in ["Nickname", "Signature", "FollowerCount", "FollowingCount",
                                         "AwemeCount", "TotalFavorited", "Province", "City"]}
+    data["watched"] = section("观看历史 history video", lambda: timeline(["history", "video"], "AwemeList", "ItemDateMap", 1000), [])
+    data["liked"] = section("点赞 user likes", lambda: timeline(["user", "likes"], "AwemeList", "ItemTimeMap", 1000), [])
+    data["collected"] = section("收藏 user favorites", lambda: timeline(["user", "favorites"], "Items", "ItemTimeMap", 1_000_000), [])
 
-    data["watched"] = timeline(["history", "video"], "AwemeList", "ItemDateMap", 1000)
-    data["liked"] = timeline(["user", "likes"], "AwemeList", "ItemTimeMap", 1000)
-    data["collected"] = timeline(["user", "favorites"], "Items", "ItemTimeMap", 1_000_000)
+    def comments():
+        c = call("history", "comment", "--start-time", str(now - days * 86400), "--end-time", str(now))
+        return [{"text": x.get("text"), "time": x.get("create_time"), "aweme_id": str(x.get("aweme_id")),
+                 "digg": x.get("digg_count")} for x in c.get("comments") or []]
+    data["comments"] = section("评论历史 history comment", comments, [])
 
-    # 评论历史：秒级窗口（实测可用）
-    c = call("history", "comment", "--start-time", str(now - days * 86400), "--end-time", str(now))
-    data["comments"] = [{"text": x.get("text"), "time": x.get("create_time"), "aweme_id": str(x.get("aweme_id")),
-                         "digg": x.get("digg_count")} for x in c.get("comments") or []]
+    def searches():  # 服务端返回的是加密词，只能拿到次数和时间
+        s = call("history", "search", "--start-time", str(now - days * 86400), "--end-time", str(now))
+        words = [w for u in s.get("user_history_words") or [] for w in u.get("history_words") or []]
+        return [{"time": w.get("search_time_sec"), "source": w.get("source")} for w in words]
+    data["searches"] = section("搜索历史 history search", searches, [])
 
-    # 搜索历史：服务端返回的是加密词，只能拿到次数和时间
-    s = call("history", "search", "--start-time", str(now - days * 86400), "--end-time", str(now))
-    words = [w for u in s.get("user_history_words") or [] for w in u.get("history_words") or []]
-    data["searches"] = [{"time": w.get("search_time_sec"), "source": w.get("source")} for w in words]
-    data["notes"].append("搜索历史只返回 encrypted_query，词本身不可读")
-
-    fol, cur = [], 0
-    for _ in range(30):
-        d = call("user", "following", "--count", "30", *(["--max-time", str(cur)] if cur else []))
-        for u, ct in zip(d.get("Users") or [], d.get("CreateTimeList") or []):
-            ub = (u.get("UserInfo") or u).get("BaseInfo", u.get("UserInfo") or u)
-            fol.append({"nickname": ub.get("Nickname"), "open_id": ub.get("OpenId") or ub.get("OpenUserId") or ub.get("OpenUid"),
-                        "followed_at": ct})
-        cur = d.get("Cursor")
-        if not d.get("HasMore") or not cur:
-            break
-    data["following"] = fol
+    def following():
+        fol, cur = [], 0
+        for _ in range(30):
+            d = call("user", "following", "--count", "30", *(["--max-time", str(cur)] if cur else []))
+            for u, ct in zip(d.get("Users") or [], d.get("CreateTimeList") or []):
+                ub = (u.get("UserInfo") or u).get("BaseInfo", u.get("UserInfo") or u)
+                fol.append({"nickname": ub.get("Nickname"), "open_id": ub.get("OpenId") or ub.get("OpenUserId") or ub.get("OpenUid"),
+                            "followed_at": ct})
+            cur = d.get("Cursor")
+            if not d.get("HasMore") or not cur:
+                break
+        return fol
+    data["following"] = section("关注 user following", following, [])
+    if not data["watched"]:
+        data["notes"].append("没有观看历史：照妖镜的核心数据缺失，只能做「收藏夹画像」，结论要降级并说明")
 
     with open(out_path, "w") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
-    print(json.dumps({k: len(v) for k, v in data.items() if isinstance(v, list)}, ensure_ascii=False))
+    print(json.dumps({k: len(v) for k, v in data.items() if isinstance(v, list) and k != "unavailable"}, ensure_ascii=False))
+    for u in data["unavailable"]:
+        print("[不可用] " + u, file=sys.stderr)
 
 
 if __name__ == "__main__":
