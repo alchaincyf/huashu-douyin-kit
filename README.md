@@ -1,5 +1,7 @@
 # 抖音百宝箱 · huashu-douyin-kit
 
+> 🌐 **官方图文指南 & 安装速查**：[中文指南 →](https://www.huasheng.ai/skills/huashu-douyin-kit/?utm_source=github&utm_medium=readme&utm_campaign=huashu-douyin-kit) ｜ [English Guide →](https://www.huasheng.ai/en/skills/huashu-douyin-kit/?utm_source=github&utm_medium=readme&utm_campaign=huashu-douyin-kit)
+
 基于抖音开放平台的命令行工具（`douyin-open-cli`）做的一个 Agent Skill。装进 Claude Code、Codex、Kimi Code 这类 AI 助手以后，用人话就能让它：
 
 > **2026-12-05 更新（v1.1.0）**：抖音一夜之间收回了 CLI 的大部分能力：搜索、评论、观看历史、发视频、AI分身都没了，`video text` 也只能查自己的视频。现在 CLI 只剩「自己的作品、自己作品的文稿、收藏夹」。百宝箱加了两层补位，让主要玩法还能用：
